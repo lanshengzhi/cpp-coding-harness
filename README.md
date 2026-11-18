@@ -126,6 +126,9 @@ ctest --preset vcpkg               # Full offline test suite
 The Parity Gate runs as its own build invocation, after the build it gates: it records and
 re-hashes Ninja's `.ninja_deps` log, which Ninja keeps appending to while edges compile, so a
 Gate scheduled inside the build rejects its own evidence with a false `PARITY-6002`.
+If an incremental run still fails with `PARITY-6002`/`PARITY-6003` while another compilation is
+running in the same build tree (a second build process sharing `build/`), rerun it serially once
+the other process finishes — concurrent build processes in one tree are unsupported (#1162).
 
 ### Focused Shard Testing
 During development, speed up iteration by building only the target module and excluding the full architecture gate:

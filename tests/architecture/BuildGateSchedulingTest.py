@@ -51,9 +51,12 @@ from typing import NamedTuple, Optional
 GATE_TARGET = "cch_parity_gate_build"
 GATE_COMMAND_EDGE = "CMakeFiles/cch_parity_gate_build"
 
-# Any edge that runs the record-and-validate cycle must invoke the Gate
-# script (directly or through the runner), so matching both checked-in paths
-# catches every wrapper shape, including a POST_BUILD step.
+# Any edge that runs the record-and-validate cycle invokes the checked-in
+# Gate script (directly or through the runner), so matching both paths
+# catches the shapes the generator produces, including a POST_BUILD step.
+# An invocation routed through a copied or variable-indirected path is not
+# matched here; it stays bounded by the fail-closed checks on the Gate's own
+# edge below, which a moved or renamed script cannot satisfy silently.
 GATE_SCRIPT_SUFFIXES = ("cmake/parity/parity_gate.py", "cmake/parity/run-build-gate.cmake")
 
 _BINDING_RE = re.compile(r"^([A-Za-z0-9_.-]+)\s*=\s*(.*)$")
