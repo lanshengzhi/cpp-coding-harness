@@ -16,18 +16,16 @@ The scheduling authority is the generated `build.ninja`, so this test parses
 the build graph of the configured tree and asserts the structural properties
 directly:
 
-1. no build edge lists a Gate target among the inputs of `all` (the target was
-   a member of `all` before the fix, so an ordinary parallel build scheduled
-   the Gate amid compilation);
-2. no build edge other than the Gate's own edges lists a Gate target among its
-   inputs, order-only inputs included (every test shard depended on the Gate
-   before the fix, so a shard build scheduled the Gate next to that shard's
-   compilation);
-3. no build edge other than the Gate's own command edge runs the Gate script,
+1. no build edge lists a Gate target among its inputs — `all` included, and
+   order-only inputs included (the target was a member of `all` before the
+   fix, so an ordinary parallel build scheduled the Gate amid compilation,
+   and every test shard depended on it, so a shard build scheduled the Gate
+   next to that shard's compilation);
+2. no build edge other than the Gate's own command edge runs the Gate script,
    by `cmake/parity/parity_gate.py` or `cmake/parity/run-build-gate.cmake`
    reference (the composition executable carried the Gate as a POST_BUILD
    step before the fix, so the Gate ran while sibling edges compiled);
-4. the Gate target edge exists, is driven by a command edge that runs the
+3. the Gate target edge exists, is driven by a command edge that runs the
    Gate script, and carries a production closure as inputs, so the standalone
    invocation `cmake --build <dir> --target cch_parity_gate_build` first
    brings the production closure up to date and then runs the only remaining
@@ -89,10 +87,8 @@ def _split_outputs(outputs_part: str) -> tuple[list[str], list[str]]:
     return outputs, implicit_outputs
 
 
-def _parse_build_line(
-    build_line: str,
-) -> tuple[list[str], list[str], str, list[str], list[str], list[str]]:
-    """Split a `build <outputs>: <rule> <inputs>` line into its sections."""
+def _parse_build_line(build_line: str) -> Edge:
+    """Parse a `build <outputs>: <rule> <inputs>` line into a commandless Edge."""
     outputs_part, _, inputs_part = build_line.partition(":")
     outputs, implicit_outputs = _split_outputs(outputs_part)
     head, separator, order_only_part = inputs_part.partition("||")
@@ -102,7 +98,7 @@ def _parse_build_line(
     explicit_inputs = rule_and_explicit[1:]
     implicit_inputs = sections[1].split() if len(sections) > 1 else []
     order_only_inputs = order_only_part.split() if separator else []
-    return outputs, implicit_outputs, rule, explicit_inputs, implicit_inputs, order_only_inputs
+    return Edge(outputs, implicit_outputs, rule, explicit_inputs, implicit_inputs, order_only_inputs, "")
 
 
 # Every binding a generated rule may expand into the edge's command: the
@@ -118,20 +114,19 @@ def parse_build_ninja(text: str) -> list[Edge]:
     covers generated single-line commands and wrapped ones.
     """
     edges: list[Edge] = []
-    pending_line: Optional[str] = None
+    pending_edge: Optional[Edge] = None
     pending_bindings: dict[str, str] = {}
     pending_key: Optional[str] = None
 
     def finish() -> None:
-        nonlocal pending_line, pending_bindings, pending_key
-        if pending_line is None:
+        nonlocal pending_edge, pending_bindings, pending_key
+        if pending_edge is None:
             return
-        outputs, implicit_outputs, rule, explicit, implicit, order_only = _parse_build_line(pending_line)
         command = " ".join(
             pending_bindings[key] for key in EXECUTABLE_BINDING_KEYS if pending_bindings.get(key)
         )
-        edges.append(Edge(outputs, implicit_outputs, rule, explicit, implicit, order_only, command))
-        pending_line = None
+        edges.append(pending_edge._replace(command=command))
+        pending_edge = None
         pending_bindings = {}
         pending_key = None
 
@@ -145,9 +140,9 @@ def parse_build_ninja(text: str) -> list[Edge]:
             continue
         if line.startswith("build "):
             finish()
-            pending_line = line[len("build "):].strip()
+            pending_edge = _parse_build_line(line[len("build "):].strip())
             continue
-        if pending_line is not None and line.startswith((" ", "\t")):
+        if pending_edge is not None and line.startswith((" ", "\t")):
             match = _BINDING_RE.match(line.strip())
             if match:
                 key, value = match.group(1), match.group(2)
@@ -183,35 +178,32 @@ def gate_isolation_violations(edges: list[Edge]) -> list[str]:
     ]
     gate_edges = set(map(id, gate_phony_edges)) | set(map(id, gate_command_edges))
 
-    # 1. The Gate must not be a member of `all`: an ordinary parallel build
-    #    schedules it amid the compilation of every edge `all` carries.
+    # 1. The Gate must not be a member of `all`, and nothing may depend on
+    #    it: any edge other than the Gate's own whose inputs (order-only
+    #    included) list a Gate target schedules the Gate next to compilation
+    #    whenever that edge or `all` is built, and the Gate then rejects its
+    #    own evidence with a false PARITY-6002. The `all` edge reports under
+    #    the all-member kind; every other consumer under the dependent kind.
     for edge in edges:
-        if "all" not in edge.outputs:
+        if id(edge) in gate_edges:
             continue
         gate_refs = [token for token in edge.all_inputs() if _is_gate_name(token)]
-        if gate_refs:
+        if not gate_refs:
+            continue
+        if "all" in edge.outputs:
             violations.append(
                 "all-member: the `all` edge lists the Gate target "
                 f"{'/'.join(gate_refs)} among its inputs, so an ordinary parallel "
                 "build schedules the Gate amid compilation (PARITY-6002 race)"
             )
-
-    # 2. Nothing may depend on the Gate: an edge that lists the Gate among its
-    #    inputs (order-only included) schedules the Gate next to its own
-    #    compilation whenever that edge is built. The `all` edge reports under
-    #    the all-member check above; every other consumer reports here.
-    for edge in edges:
-        if id(edge) in gate_edges or "all" in edge.outputs:
-            continue
-        gate_refs = [token for token in edge.all_inputs() if _is_gate_name(token)]
-        if gate_refs:
+        else:
             violations.append(
                 f"dependent: build edge {' '.join(edge.outputs)} lists the Gate "
                 f"target {'/'.join(gate_refs)} among its inputs, so building that "
                 "target schedules the Gate next to compilation (PARITY-6002 race)"
             )
 
-    # 3. Only the Gate's own command edge may run the Gate script: any other
+    # 2. Only the Gate's own command edge may run the Gate script: any other
     #    edge carrying the command (a POST_BUILD step, a wrapper target) runs
     #    the record-and-validate cycle while sibling edges compile.
     for edge in edges:
@@ -225,7 +217,7 @@ def gate_isolation_violations(edges: list[Edge]) -> list[str]:
                 "sibling edges compile (PARITY-6002 race)"
             )
 
-    # 4. The standalone invocation must have something to run and must bring
+    # 3. The standalone invocation must have something to run and must bring
     #    the production closure up to date first; a renamed or relocated Gate
     #    target or script fails closed here.
     if not gate_phony_edges:
@@ -300,26 +292,35 @@ build {GATE_COMMAND_EDGE} | ${{cmake_ninja_workdir}}{GATE_COMMAND_EDGE}: CUSTOM_
   COMMAND = /usr/bin/cmake -DCCH_PARITY_GATE_SCRIPT=/repo/cmake/parity/parity_gate.py -P /repo/cmake/parity/run-build-gate.cmake
 """
 
-FIXTURES: list[tuple[str, str, set[str]]] = [
-    ("isolated graph (the contract)", _ISOLATED_GRAPH, set()),
-    ("all-member graph (pre-fix)", _ALL_MEMBER_GRAPH, {"all-member"}),
-    ("shard-dependent graph (pre-fix)", _SHARD_DEPENDENT_GRAPH, {"dependent"}),
-    ("post-build graph (pre-fix)", _POST_BUILD_GRAPH, {"embedded-gate-run"}),
-    ("embedded-recorder graph", _EMBEDDED_RECORDER_GRAPH, {"embedded-gate-run"}),
-    ("no-gate-target graph", _NO_GATE_TARGET_GRAPH, {"missing-gate-target"}),
-    ("empty-closure graph", _EMPTY_CLOSURE_GRAPH, {"empty-closure"}),
+class Fixture(NamedTuple):
+    """A synthetic build graph and the violation kinds it must report."""
+
+    name: str
+    text: str
+    expected: set[str]
+
+
+FIXTURES: list[Fixture] = [
+    Fixture("isolated graph (the contract)", _ISOLATED_GRAPH, set()),
+    Fixture("all-member graph (pre-fix)", _ALL_MEMBER_GRAPH, {"all-member"}),
+    Fixture("shard-dependent graph (pre-fix)", _SHARD_DEPENDENT_GRAPH, {"dependent"}),
+    Fixture("post-build graph (pre-fix)", _POST_BUILD_GRAPH, {"embedded-gate-run"}),
+    Fixture("embedded-recorder graph", _EMBEDDED_RECORDER_GRAPH, {"embedded-gate-run"}),
+    Fixture("no-gate-target graph", _NO_GATE_TARGET_GRAPH, {"missing-gate-target"}),
+    Fixture("empty-closure graph", _EMPTY_CLOSURE_GRAPH, {"empty-closure"}),
 ]
 
 
-def check_fixture(name: str, text: str, expected: set[str]) -> list[str]:
+def check_fixture(fixture: Fixture) -> list[str]:
     """Assert the checker reports exactly the expected violation kinds."""
     failures: list[str] = []
-    violations = gate_isolation_violations(parse_build_ninja(text))
+    violations = gate_isolation_violations(parse_build_ninja(fixture.text))
     kinds = {violation.split(":")[0] for violation in violations}
-    if kinds != expected:
+    if kinds != fixture.expected:
         failures.append(
-            f"{name}: expected violations {sorted(expected) or 'none'}, reported "
-            f"{sorted(kinds) or 'none'}:\n" + "\n".join(f"  {v}" for v in violations)
+            f"{fixture.name}: expected violations {sorted(fixture.expected) or 'none'}, "
+            f"reported {sorted(kinds) or 'none'}:\n"
+            + "\n".join(f"  {v}" for v in violations)
         )
     return failures
 
@@ -330,8 +331,8 @@ def main(argv: Optional[list[str]] = None) -> int:
     args = parser.parse_args(argv)
 
     failures: list[str] = []
-    for name, text, expected in FIXTURES:
-        failures += check_fixture(name, text, expected)
+    for fixture in FIXTURES:
+        failures += check_fixture(fixture)
 
     build_ninja = Path(args.build_dir) / "build.ninja"
     try:

@@ -146,7 +146,7 @@ include_guard(GLOBAL)
             --build-dir ${CMAKE_BINARY_DIR}
     )
     set_tests_properties(cch_parity_gate_build_scheduling PROPERTIES
-        LABELS "architecture;parity-gate;issue1162;spec")
+        LABELS "architecture;parity-gate;issue1162;issue1249;spec")
 
     # Compiler-gate concurrency accounting (#1044): both the Owner Interface
     # standalone compile and the zero-warning gate spawn their own compiler
