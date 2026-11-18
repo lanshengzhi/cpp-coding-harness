@@ -127,6 +127,27 @@ include_guard(GLOBAL)
     set_tests_properties(cch_parity_gate_evidence_atomicity PROPERTIES
         LABELS "architecture;parity-gate;issue734;spec")
 
+    # Build-gate scheduling isolation (issues #1162, #1249; ADR 0039
+    # addendum): the build-phase Gate records and re-hashes `.ninja_deps`,
+    # which Ninja appends to as every compiling edge finishes, so a Gate
+    # edge scheduled inside a build rejects its own evidence with a false
+    # PARITY-6002. 49f2a3a7a made "Ninja is idle" structural: the target is
+    # outside `all`, nothing depends on it, and callers chain
+    # `cmake --build --preset <preset> --target cch_parity_gate_build` after
+    # the build it gates. The scheduling authority is the generated build
+    # graph, so this case parses build.ninja and asserts the structural
+    # properties directly, replaying every pre-fix shape (all-member,
+    # shard-dependent, POST_BUILD) as fixtures that must be reported.
+    add_test(
+        NAME cch_parity_gate_build_scheduling
+        COMMAND
+            ${Python3_EXECUTABLE}
+            ${CMAKE_CURRENT_SOURCE_DIR}/tests/architecture/BuildGateSchedulingTest.py
+            --build-dir ${CMAKE_BINARY_DIR}
+    )
+    set_tests_properties(cch_parity_gate_build_scheduling PROPERTIES
+        LABELS "architecture;parity-gate;issue1162;spec")
+
     # Compiler-gate concurrency accounting (#1044): both the Owner Interface
     # standalone compile and the zero-warning gate spawn their own compiler
     # workers, so they share one explicit budget capped by the measured

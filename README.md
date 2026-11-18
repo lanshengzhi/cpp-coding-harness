@@ -80,9 +80,11 @@ The bootstrap script checks host tools, creates or reuses `.deps/vcpkg`, pins it
 # 1. Bootstrap dependencies
 scripts/bootstrap.sh
 
-# 2. Build Release binary
+# 2. Build Release binary, then run the build-phase Parity Gate
+
 cmake --preset vcpkg-release
 cmake --build --preset vcpkg-release
+cmake --build --preset vcpkg-release --target cch_parity_gate_build
 
 # 3. Run validation test suite
 ctest --preset vcpkg-release
@@ -117,8 +119,13 @@ Day-to-day development uses the default `vcpkg` Debug preset (`build/` tree):
 ```bash
 cmake --preset vcpkg               # Run once per checkout
 cmake --build --preset vcpkg       # Incremental build
+cmake --build --preset vcpkg --target cch_parity_gate_build  # Build-phase Parity Gate
 ctest --preset vcpkg               # Full offline test suite
 ```
+
+The Parity Gate runs as its own build invocation, after the build it gates: it records and
+re-hashes Ninja's `.ninja_deps` log, which Ninja keeps appending to while edges compile, so a
+Gate scheduled inside the build rejects its own evidence with a false `PARITY-6002`.
 
 ### Focused Shard Testing
 During development, speed up iteration by building only the target module and excluding the full architecture gate:
@@ -134,11 +141,13 @@ Sanitizers run against isolated fake providers with no live network dependencies
 
 ```bash
 # AddressSanitizer & UndefinedBehaviorSanitizer
-cmake --preset vcpkg-asan-ubsan && cmake --build --preset vcpkg-asan-ubsan
+cmake --preset vcpkg-asan-ubsan && cmake --build --preset vcpkg-asan-ubsan \
+    && cmake --build --preset vcpkg-asan-ubsan --target cch_parity_gate_build
 ctest --preset vcpkg-asan-ubsan
 
 # ThreadSanitizer (TSan) asynchronous scenarios
-cmake --preset vcpkg-tsan && cmake --build --preset vcpkg-tsan
+cmake --preset vcpkg-tsan && cmake --build --preset vcpkg-tsan \
+    && cmake --build --preset vcpkg-tsan --target cch_parity_gate_build
 scripts/ci/tsan-scenarios.sh
 ```
 
