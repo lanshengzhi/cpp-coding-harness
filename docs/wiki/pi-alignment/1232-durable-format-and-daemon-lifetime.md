@@ -161,6 +161,22 @@ Three harness defects hide the first cause. `INFO` pending at a failing assertio
 
 This does not affect CI: CI exports no `TMPDIR` and its runner's `/tmp` is on disk, so the hardcoded path lands on a large filesystem. It affects local full runs, which are exactly the runs whose failures this ticket's receipts depend on. The 2026-11-10 record's gap is unchanged: the free space in `/tmp` at the failing instant was never sampled, so exhaustion is a plausible mechanism, not an established one. No implementation is recorded here; at inspection on 2026-11-11 a lane named `test-tmp-root` held the checkout (since `2026-11-11T08:49:53Z`) and had uncommitted edits on the test tree (`tests/Catch2Main.cpp` and `tests/cli/InstallRelocationTest.cpp` among them) that this wiki does not describe or credit.
 
+**2026-11-23:** the hardcoded base is gone. `d34fc1b30` (`Refs #1232: honor TMPDIR for test
+isolation and diagnose staged installs`, 2026-11-11, on `origin/main`) resolves the isolation base
+with `std::filesystem::temp_directory_path` before `TMPDIR` is overwritten, fails closed on an
+unresolved, non-directory or non-writable base, exports `CCH_TEST_ISOLATION_BASE` and
+`CCH_TEST_INHERITED_TMPDIR` for the regression, and adds `tests/support/TestRunnerIsolationTest.cpp`;
+the same commit separates staged-install exit codes from signal deaths, keeps the first cause visible
+instead of aborting on Catch2's leftover message, adds the free-space pre-flight before the stage
+copy — the fix direction *Staged-install failure* ordered — and rebinds the thirteen receipts that
+pin `tests/Catch2Main.cpp`. The mechanism, the deliberately absent stale-root sweep and the CI
+boundary are in
+[1232-test-tmp-root-install-diagnostics](../../research/pi-v1.3.0/1232-test-tmp-root-install-diagnostics-2026-11-11.md);
+the twelve harness-only rebinds were rerun in
+[1232-test-tmp-root-receipt-rerun](../../research/pi-v1.3.0/1232-test-tmp-root-receipt-rerun-2026-11-11.md).
+This and the *Staged-install failure* section describe the pre-fix code; "no implementation is
+recorded here" is that day's state.
+
 ## Commit-subject rule for #1232, 2026-11-11
 
 Commits for this ticket use `Refs #1232`, never `Fix #1232` or any other GitHub closing keyword: #1232 is an umbrella with unfinished items, so merging one slice must not close it. The rule was applied by rewriting two subjects before publication (`Fix #1232: …` → `Refs #1232: …` for `detach worker handle ownership from RemoteDeterministicServe` and `keep worker test seam out of the production archive`) by cherry-picking the two trees onto `origin/main`; tree and net diff were byte-identical before and after, only the subject lines differ. `fd9efbdf1`'s `Fix deterministic stop-notify lost wake and rebind #1179` puts prose, not a reference, immediately after `Fix`, so it closes nothing either.

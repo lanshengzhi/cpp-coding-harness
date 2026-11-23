@@ -31,4 +31,14 @@ At `lanshengzhi/cpp-coding-harness@5c93d5a` the closed-`implementation_ticket` c
 
 At `lanshengzhi/cpp-coding-harness@5c9caaf5c`, #1240 completed with 11 of its original 15 chord claims promoted, including the single-row pilot, and four still bounded. This supersedes treating all 15 as outstanding follow-ups; it does not change the historical 44-claim or 609 → 565 measurements above. See the [#1240 disposition](https://github.com/lanshengzhi/cpp-coding-harness/issues/1240#issuecomment-6705473783), [delivery record](../../research/pi-v1.3.0/1240-remaining-discriminators.md), and [rule history](discriminator-rule-limit.md).
 
+### 2026-11-23: #1246 closed, and what the narrowed baseline holds
+
+#1246 closed 2026-11-06T19:29:41Z, delivered at `d102853bb` (`Narrow stale closed-ticket gate (#1246)`). The
+gate keeps only the genuine contradiction — `implementation` in `{missing, partial}` **and** a closed
+`implementation_ticket` **and** `verification != verified` — and the recorded baseline fell **777 → 210**
+(28 closed-ticket, 93 consumer, 89 gaps), which is the count `1239-stale-fields.json` holds at this reading.
+The "narrowing, baseline pruning and the missing killing tests are #1246" line in the correction above is
+that ticket's plan, not outstanding work; the 777 and 609 → 565 figures above stay as the pre-narrowing
+history.
+
 Related: [evidence and delivery history](evidence-and-delivery-history.md), [v1.3.0 residual-gap audit](residual-gap-audit-2026-11-04.md), [index](index.md).

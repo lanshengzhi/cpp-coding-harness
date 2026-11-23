@@ -171,3 +171,20 @@ whose discriminating case cites `ITuiTest.cpp`, and three `1177` rows citing
 reference; the 2026-11-04 manual heuristic counted comment mentions, so the 96 "still-verified"
 rows were never independently anchored. Full output archived by the requesting session; per-receipt
 unmatched references are listed by the tool itself (`--receipt <id>` isolates one).
+
+## Later state, appended 2026-11-23
+
+`49f2a3a7a` (`Refs #1249: run the build-phase Parity Gate outside the build it gates`, 2026-11-12,
+on `origin/main`) left `cch_parity_gate_build` out of `all` and dropped every dependency on it, so
+§1's `cmake --build --preset vcpkg` no longer runs the Gate and §2's "chain build and test with
+`&&`" no longer reaches it. The Gate is its own invocation,
+`cmake --build --preset vcpkg --target cch_parity_gate_build`, chained after the build and before
+the tests, as `README.md` and [validation](../../agents/validation.md) now state; the `PARITY-4011`
+include-scan re-derivation described in §2 still happens, inside that invocation.
+
+#1162 stays open on the cross-process half. Its three commits (`086737869`, `9b3753763`,
+`a7a48980c`, local `main` only and unpushed at this reading) verify the isolation at HEAD, add the
+`cch_parity_gate_build_scheduling` regression in `tests/architecture/BuildGateSchedulingTest.py`
+(registered in `cmake/tests/ArchitectureTests.cmake`), and record in `README.md` the fallback for
+the residual case: an incremental run that fails with `PARITY-6002`/`PARITY-6003` while a second
+build process shares `build/` is rerun serially once that process finishes.

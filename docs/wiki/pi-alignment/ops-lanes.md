@@ -31,6 +31,8 @@ Status as of 2026-11-05. Rules the chief of staff follows when dispatching subag
 
 Hard conditions, checked by the chief of staff on every lane report: full gate green (consolidate check, evidence suites, `receipt_boundary.py` exit 0, `audit_evidence verify`, format-check, `git diff --check`); full `ctest --preset vcpkg` run once; `code-review` skill run over the lane's commit range with findings fixed or recorded; pushed to origin main; lane lock released; every assigned issue has a disposition comment. Acquire, export and release are one step under [`with-lane.sh`](../../../scripts/dev/with-lane.sh), so the release is not a separate thing to remember.
 
+**2026-11-23 — the build-phase Parity Gate is an explicit step.** `49f2a3a7a` removed `cch_parity_gate_build` from `all` so the gate no longer races ninja writing `.ninja_deps` (see [build readiness](build-readiness-2026-11-05.md) and #1249). A bare `cmake --build --preset vcpkg` therefore **does not run the gate**; run `cmake --build --preset vcpkg --target cch_parity_gate_build` before the suite, or use the sequence in `README.md`. Reading this checklist without that step silently drops `PARITY-4011` include evidence and the build-phase gate from every lane.
+
 ## Incident record
 
 - **2026-11-05, collision**: the chief of staff dispatched two code lanes (codemode #1192–#1196 and durable symlink parity) into the same checkout in parallel. The lanes' source paths were disjoint, but the shared resources — the `build/` ninja tree, the read-modify-write evidence pipeline (`1058-deliveries.json`, ledger, frontier, `baselines.json`), and `testedRevision` pinning semantics — made interleaving unsafe (last-writer-wins on delivery records; ledger no longer describing one coherent tree). Detected on user question; the second lane was cancelled before committing (it left no residue; its work was later redone serially as ADR 0076 + commit 942d178be).
@@ -49,5 +51,9 @@ Hard conditions, checked by the chief of staff on every lane report: full gate g
 ## Future: parallel lanes
 
 Parallel code lanes become viable only after the delivery system supports split-lane delivery files with mechanical merge (the direction of #1208), plus per-worktree locks and a global merge-window lock. Until then, sequential lanes are the shortest total-time path. See the worktree analysis in the 2026-11-05 session record.
+
+**2026-11-23:** #1208 closed 2026-11-08 (`b069ac418`) as the read-only reconciliation script described on
+[its preparation page](1208-reconciliation-preparation.md); its delivery changed no ledger or delivery record,
+so the split-lane delivery-file merge this section waits on is not delivered by it.
 
 Related: [index](index.md), [goals](goals.md), [conventions](conventions.md).

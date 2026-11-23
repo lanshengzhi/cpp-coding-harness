@@ -25,3 +25,15 @@ There is also an internal ambiguity in the historical table: §2 describes all 3
 1. Compare the `a4df1a115` snapshot with the recorded working-tree provenance and locate or reconstruct the exact five historical inputs and timestamped issue graph, including the timing of ticket creation; establish whether a row-level group assignment exists. If unavailable, record the acceptance blocker and request an owner ruling on an acceptable historical fixture or substitute.
 2. Specify machine-readable group membership and precedence for overlapping descriptions, plus ticket/successor and lint scope; compare all 17 individual group counts and membership, not just the total. Clarify whether current output groups represent the original cohort or the current unresolved population.
 3. Implement a read-only adapter for the five inputs and paginated graph, with injectable captured responses for deterministic checks of multiple pages, nested children, partial GraphQL errors and missing issues. Verify counts against ledger fields, preserve the separation of membership, implementation and verification, and document the command as #1208 requires.
+
+## Later state, appended 2026-11-23
+
+[#1208](https://github.com/lanshengzhi/cpp-coding-harness/issues/1208) closed 2026-11-08T01:25:57Z, delivered on
+`main` at `b069ac418` (`Complete reconciliation using documented successor evidence`). The delivered command
+is `scripts/evidence/reconcile_1058.py`: read-only, JSON to stdout, authenticated `gh`; it compares all 17
+historical groups against candidate commit `a4df1a115`, keeps the group-specific uncertainties and the
+published missing/partial-versus-implemented contradiction, and marks incomplete checks explicitly. Its
+evidence and remaining boundaries are in
+[1208-reconciliation-limitations](../../research/pi-v1.3.0/1208-reconciliation-limitations.md). The three
+numbered steps above are therefore this page's plan as read at `5577c9080`, not outstanding work, and
+"preparation, not a reconciliation or acceptance receipt" describes what this page recorded on that date.
